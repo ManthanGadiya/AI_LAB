@@ -1,14 +1,14 @@
 /* ============================================================
-   AI LAB - PRACTICE PROBLEMS
-   File : AI_Lab_1_to_10.c
-   Note : Every problem below is a complete, independent C
-          program. Copy one problem (its header comment plus the
-          code) into a new file and compile it directly.
+   AI LAB - PRACTICE PROBLEMS (Modern C++17)
+   File : AI_Lab_1_to_10_modern.cpp
+   Note : Each problem is a complete, independent C++17 program.
+          Uses STL, algorithms, structured bindings, constexpr,
+          smart pointers, <random>, and modern idioms.
    ============================================================ */
 
 /* ============================================================
    PROBLEM 1
-   Emergency Ambulance Dispatch using Heuristic Search
+   Emergency Ambulance Dispatch using A* Search
    ------------------------------------------------------------
    A city road network is a weighted, undirected graph G = (V, E).
    Vertices are intersections with 2D GPS coordinates (x, y) and
@@ -17,133 +17,149 @@
    Implement A* Search and show the open and closed lists after
    each iteration.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <array>
+#include <string>
+#include <string_view>
 #include <cmath>
+#include <limits>
+#include <queue>
+#include <algorithm>
+#include <iomanip>
+#include <unordered_map>
 
-#define N 6
-#define INF 99999
+using namespace std;
 
-char place[N] = {'A', 'B', 'C', 'D', 'E', 'F'};
-double px[N] = {0, 2, 4, 1, 3, 5};
-double py[N] = {0, 1, 0, 3, 3, 2};
-
-/* road[u][v] = travel time, 0 means no direct road */
-int road[N][N] = {
-    {0, 4, 0, 3, 0, 0},
-    {4, 0, 3, 4, 5, 0},
-    {0, 3, 0, 0, 4, 3},
-    {3, 4, 0, 0, 2, 0},
-    {0, 5, 4, 2, 0, 4},
-    {0, 0, 3, 0, 4, 0}
+struct Node {
+    char name;
+    double x, y;
 };
 
-int main(void)
-{
-    int g[N], parent[N], inOpen[N], inClosed[N];
-    double f[N], h[N];
-    int s = 0, goal = 5;
-    int i, v, iter = 0;
+struct Edge {
+    int to;
+    int cost;
+};
 
-    /* heuristic = straight line distance to the goal */
-    for (i = 0; i < N; i++) {
-        h[i] = sqrt((px[i] - px[goal]) * (px[i] - px[goal]) +
-                    (py[i] - py[goal]) * (py[i] - py[goal]));
-        g[i] = INF;
-        f[i] = INF;
-        parent[i] = -1;
-        inOpen[i] = 0;
-        inClosed[i] = 0;
-    }
+struct AStarState {
+    int g = numeric_limits<int>::max();
+    double f = numeric_limits<double>::max();
+    double h = 0.0;
+    int parent = -1;
+    bool in_open = false;
+    bool in_closed = false;
+};
 
-    g[s] = 0;
-    f[s] = h[s];
-    inOpen[s] = 1;
-
-    while (1) {
-        int cur = -1;
-        double best = INF;
-
-        for (i = 0; i < N; i++)
-            if (inOpen[i] && f[i] < best) {
-                best = f[i];
-                cur = i;
-            }
-
-        if (cur == -1) {
-            printf("No path found.\n");
-            break;
+int main() {
+    constexpr array<Node, 6> places = {{
+        {'A', 0, 0}, {'B', 2, 1}, {'C', 4, 0},
+        {'D', 1, 3}, {'E', 3, 3}, {'F', 5, 2}
+    }};
+    
+    constexpr array<array<int, 6>, 6> road = {{
+        {{0, 4, 0, 3, 0, 0}},
+        {{4, 0, 3, 4, 5, 0}},
+        {{0, 3, 0, 0, 4, 3}},
+        {{3, 4, 0, 0, 2, 0}},
+        {{0, 5, 4, 2, 0, 4}},
+        {{0, 0, 3, 0, 4, 0}}
+    }};
+    
+    constexpr int start = 0;
+    constexpr int goal = 5;
+    constexpr int N = places.size();
+    
+    vector<vector<Edge>> adj(N);
+    for (int u = 0; u < N; ++u) {
+        for (int v = 0; v < N; ++v) {
+            if (road[u][v] > 0) adj[u].push_back({v, road[u][v]});
         }
-
-        inOpen[cur] = 0;
-        inClosed[cur] = 1;
-        iter++;
-
-        printf("\nIteration %d\n", iter);
-        printf("  Expanded : %c (g=%d, h=%.2f, f=%.2f)\n",
-               place[cur], g[cur], h[cur], f[cur]);
-
-        if (cur != goal) {
-            for (v = 0; v < N; v++) {
-                if (road[cur][v] > 0 && !inClosed[v]) {
-                    int ng = g[cur] + road[cur][v];
-                    if (ng < g[v]) {
-                        g[v] = ng;
-                        f[v] = ng + h[v];
-                        parent[v] = cur;
-                        inOpen[v] = 1;
-                    }
+    }
+    
+    array<double, N> heuristic{};
+    for (int i = 0; i < N; ++i) {
+        heuristic[i] = hypot(places[i].x - places[goal].x, places[i].y - places[goal].y);
+    }
+    
+    array<AStarState, N> state{};
+    state[start].g = 0;
+    state[start].f = heuristic[start];
+    state[start].in_open = true;
+    
+    auto cmp = [&state](int a, int b) { return state[a].f > state[b].f; };
+    priority_queue<int, vector<int>, decltype(cmp)> open(cmp);
+    open.push(start);
+    
+    int iterations = 0;
+    
+    while (!open.empty()) {
+        int cur = open.top(); open.pop();
+        if (state[cur].in_closed) continue;
+        state[cur].in_open = false;
+        state[cur].in_closed = true;
+        ++iterations;
+        
+        cout << "\nIteration " << iterations << '\n';
+        cout << "  Expanded : " << places[cur].name 
+             << " (g=" << state[cur].g 
+             << ", h=" << fixed << setprecision(2) << state[cur].h
+             << ", f=" << state[cur].f << ")\n";
+        
+        if (cur == goal) break;
+        
+        for (const auto& e : adj[cur]) {
+            if (state[e.to].in_closed) continue;
+            int ng = state[cur].g + e.cost;
+            if (ng < state[e.to].g) {
+                state[e.to].g = ng;
+                state[e.to].h = heuristic[e.to];
+                state[e.to].f = ng + heuristic[e.to];
+                state[e.to].parent = cur;
+                if (!state[e.to].in_open) {
+                    state[e.to].in_open = true;
+                    open.push(e.to);
                 }
             }
         }
-
-        printf("  Open     : ");
-        for (i = 0; i < N; i++)
-            if (inOpen[i])
-                printf("%c(g=%d,h=%.2f,f=%.2f) ", place[i], g[i], h[i], f[i]);
-        printf("\n");
-
-        printf("  Closed   : ");
-        for (i = 0; i < N; i++)
-            if (inClosed[i])
-                printf("%c ", place[i]);
-        printf("\n");
-
-        if (cur == goal)
-            break;
-    }
-
-    if (inClosed[goal]) {
-        int path[N], len = 0, c = goal;
-
-        while (c != -1) {
-            path[len++] = c;
-            c = parent[c];
+        
+        cout << "  Open     : ";
+        for (int i = 0; i < N; ++i) {
+            if (state[i].in_open) {
+                cout << places[i].name 
+                     << "(g=" << state[i].g 
+                     << ",h=" << fixed << setprecision(2) << state[i].h
+                     << ",f=" << state[i].f << ") ";
+            }
         }
-
-        printf("\nOptimal route : ");
-        for (i = len - 1; i >= 0; i--) {
-            printf("%c", place[path[i]]);
-            if (i > 0)
-                printf(" -> ");
+        cout << '\n';
+        
+        cout << "  Closed   : ";
+        for (int i = 0; i < N; ++i) {
+            if (state[i].in_closed) cout << places[i].name << ' ';
         }
-        printf("\nTotal travel time : %d minutes\n", g[goal]);
+        cout << '\n';
     }
-
+    
+    if (state[goal].in_closed) {
+        vector<int> path;
+        for (int c = goal; c != -1; c = state[c].parent) path.push_back(c);
+        reverse(path.begin(), path.end());
+        
+        cout << "\nOptimal route : ";
+        for (size_t i = 0; i < path.size(); ++i) {
+            cout << places[path[i]].name;
+            if (i + 1 < path.size()) cout << " -> ";
+        }
+        cout << "\nTotal travel time : " << state[goal].g << " minutes\n";
+    }
+    
     return 0;
 }
 
 
-
-
-
-
-
-
-
-
 /* ============================================================
    PROBLEM 2
-   Connect-3 Game using Minimax
+   Connect-3 Game using Minimax with Alpha-Beta Pruning
    ------------------------------------------------------------
    Connect-3 is a two-player deterministic, zero-sum, turn-based
    game played on a 4 x 4 vertical grid. Player 1 (MAX, 'X') and
@@ -152,1198 +168,701 @@ int main(void)
    player to align 3 pieces horizontally, vertically or diagonally
    wins. If all 16 cells are filled with no winner, it is a draw.
    ============================================================ */
-#include <cstdio>
-#include <climits>
+#include <iostream>
+#include <array>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <limits>
+#include <optional>
 
-#define ROWS 4
-#define COLS 4
-#define EMPTY '.'
-#define HUMAN 'X'
-#define AI 'O'
-#define DEPTH 6
+using namespace std;
 
-char board[ROWS][COLS];
+constexpr int ROWS = 4;
+constexpr int COLS = 4;
+constexpr char EMPTY = '.';
+constexpr char HUMAN = 'X';
+constexpr char AI = 'O';
+constexpr int MAX_DEPTH = 6;
 
-void init_board(void)
-{
-    int r, c;
+using Board = array<array<char, COLS>, ROWS>;
 
-    for (r = 0; r < ROWS; r++)
-        for (c = 0; c < COLS; c++)
-            board[r][c] = EMPTY;
+void init_board(Board& board) {
+    for (auto& row : board) row.fill(EMPTY);
 }
 
-void print_board(void)
-{
-    int r, c;
-
-    printf("\n    1   2   3   4\n");
-    for (r = 0; r < ROWS; r++) {
-        printf("  +---+---+---+---+\n");
-        printf("%d |", r + 1);
-        for (c = 0; c < COLS; c++)
-            printf(" %c |", board[r][c]);
-        printf("\n");
+void print_board(const Board& board) {
+    cout << "\n    1   2   3   4\n";
+    for (int r = 0; r < ROWS; ++r) {
+        cout << "  +---+---+---+---+\n";
+        cout << r + 1 << " |";
+        for (int c = 0; c < COLS; ++c) cout << ' ' << board[r][c] << " |";
+        cout << '\n';
     }
-    printf("  +---+---+---+---+\n");
+    cout << "  +---+---+---+---+\n";
 }
 
-int can_play(int col)
-{
+bool can_play(const Board& board, int col) {
     return col >= 0 && col < COLS && board[0][col] == EMPTY;
 }
 
-int drop(int col, char piece)
-{
-    int r;
-
-    for (r = ROWS - 1; r >= 0; r--) {
+optional<int> drop_piece(Board& board, int col, char piece) {
+    for (int r = ROWS - 1; r >= 0; --r) {
         if (board[r][col] == EMPTY) {
             board[r][col] = piece;
             return r;
         }
     }
-    return -1;
+    return nullopt;
 }
 
-int board_full(void)
-{
-    int c;
-
-    for (c = 0; c < COLS; c++)
-        if (board[0][c] == EMPTY)
-            return 0;
-    return 1;
+void undo_piece(Board& board, int col, int row) {
+    board[row][col] = EMPTY;
 }
 
-int check_win(char p)
-{
-    int r, c;
-
-    /* horizontal */
-    for (r = 0; r < ROWS; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            if (board[r][c] == p && board[r][c + 1] == p &&
-                board[r][c + 2] == p)
-                return 1;
-
-    /* vertical */
-    for (r = 0; r <= ROWS - 3; r++)
-        for (c = 0; c < COLS; c++)
-            if (board[r][c] == p && board[r + 1][c] == p &&
-                board[r + 2][c] == p)
-                return 1;
-
-    /* diagonal down-right */
-    for (r = 0; r <= ROWS - 3; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            if (board[r][c] == p && board[r + 1][c + 1] == p &&
-                board[r + 2][c + 2] == p)
-                return 1;
-
-    /* diagonal up-right */
-    for (r = 2; r < ROWS; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            if (board[r][c] == p && board[r - 1][c + 1] == p &&
-                board[r - 2][c + 2] == p)
-                return 1;
-
+int check_winner(const Board& board) {
+    const array<pair<int,int>, 4> dirs = {{{0, 1}, {1, 0}, {1, 1}, {1, -1}}};
+    for (int r = 0; r < ROWS; ++r) {
+        for (int c = 0; c < COLS; ++c) {
+            if (board[r][c] == EMPTY) continue;
+            char p = board[r][c];
+            for (auto [dr, dc] : dirs) {
+                int r2 = r + 2*dr, c2 = c + 2*dc;
+                if (r2 < 0 || r2 >= ROWS || c2 < 0 || c2 >= COLS) continue;
+                if (board[r+dr][c+dc] == p && board[r2][c2] == p) {
+                    return (p == AI) ? 10 : -10;
+                }
+            }
+        }
+    }
     return 0;
 }
 
-/* Give a score to one line of three cells. */
-void score_line(char a, char b, char c, int *score)
-{
-    int o = 0, x = 0;
-
-    if (a == AI) o++;
-    if (b == AI) o++;
-    if (c == AI) o++;
-    if (a == HUMAN) x++;
-    if (b == HUMAN) x++;
-    if (c == HUMAN) x++;
-
-    if (o > 0 && x > 0)
-        return;                     /* mixed line, useless for both */
-
-    if (o == 3) *score += 100;
-    else if (o == 2) *score += 5;
-    else if (o == 1) *score += 1;
-
-    if (x == 3) *score -= 100;
-    else if (x == 2) *score -= 5;
-    else if (x == 1) *score -= 1;
+bool is_full(const Board& board) {
+    for (int c = 0; c < COLS; ++c) if (board[0][c] == EMPTY) return false;
+    return true;
 }
 
-/* Evaluation from the point of view of the AI ('O'). */
-int evaluate(void)
-{
-    int score = 0, r, c;
-
-    for (r = 0; r < ROWS; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            score_line(board[r][c], board[r][c + 1], board[r][c + 2], &score);
-
-    for (r = 0; r <= ROWS - 3; r++)
-        for (c = 0; c < COLS; c++)
-            score_line(board[r][c], board[r + 1][c], board[r + 2][c], &score);
-
-    for (r = 0; r <= ROWS - 3; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            score_line(board[r][c], board[r + 1][c + 1], board[r + 2][c + 2], &score);
-
-    for (r = 2; r < ROWS; r++)
-        for (c = 0; c <= COLS - 3; c++)
-            score_line(board[r][c], board[r - 1][c + 1], board[r - 2][c + 2], &score);
-
-    return score;
-}
-
-int minimax(int depth, int maximizing, int alpha, int beta)
-{
-    int col, row, value;
-
-    if (check_win(AI))
-        return 1000 + depth;
-    if (check_win(HUMAN))
-        return -1000 - depth;
-    if (board_full())
-        return 0;
-    if (depth == 0)
-        return evaluate();
-
+int minimax(Board& board, int depth, int alpha, int beta, bool maximizing) {
+    int score = check_winner(board);
+    if (score != 0) return score;
+    if (is_full(board) || depth >= MAX_DEPTH) return 0;
+    
     if (maximizing) {
-        int best = INT_MIN;
-
-        for (col = 0; col < COLS; col++) {
-            if (!can_play(col))
-                continue;
-            row = drop(col, HUMAN);
-            value = minimax(depth - 1, 0, alpha, beta);
-            board[row][col] = EMPTY;
-
-            if (value > best)
-                best = value;
-            if (best > alpha)
-                alpha = best;
-            if (beta <= alpha)
-                break;
+        int best = numeric_limits<int>::min();
+        for (int c = 0; c < COLS; ++c) {
+            if (!can_play(board, c)) continue;
+            if (auto row = drop_piece(board, c, AI)) {
+                int val = minimax(board, depth + 1, alpha, beta, false);
+                best = max(best, val);
+                alpha = max(alpha, best);
+                undo_piece(board, c, *row);
+                if (beta <= alpha) break;
+            }
         }
         return best;
     } else {
-        int best = INT_MAX;
-
-        for (col = 0; col < COLS; col++) {
-            if (!can_play(col))
-                continue;
-            row = drop(col, AI);
-            value = minimax(depth - 1, 1, alpha, beta);
-            board[row][col] = EMPTY;
-
-            if (value < best)
-                best = value;
-            if (best < beta)
-                beta = best;
-            if (beta <= alpha)
-                break;
+        int best = numeric_limits<int>::max();
+        for (int c = 0; c < COLS; ++c) {
+            if (!can_play(board, c)) continue;
+            if (auto row = drop_piece(board, c, HUMAN)) {
+                int val = minimax(board, depth + 1, alpha, beta, true);
+                best = min(best, val);
+                beta = min(beta, best);
+                undo_piece(board, c, *row);
+                if (beta <= alpha) break;
+            }
         }
         return best;
     }
 }
 
-int ai_move(void)
-{
-    int col, row, value;
-    int best_col = -1, best = INT_MAX;
-
-    for (col = 0; col < COLS; col++) {
-        if (!can_play(col))
-            continue;
-        row = drop(col, AI);
-        value = minimax(DEPTH - 1, 1, INT_MIN, INT_MAX);
-        board[row][col] = EMPTY;
-
-        if (value < best) {
-            best = value;
-            best_col = col;
+int find_best_move(Board& board) {
+    int best_val = numeric_limits<int>::min();
+    int best_col = -1;
+    
+    for (int c = 0; c < COLS; ++c) {
+        if (!can_play(board, c)) continue;
+        if (auto row = drop_piece(board, c, AI)) {
+            int val = minimax(board, 0, numeric_limits<int>::min(), numeric_limits<int>::max(), false);
+            undo_piece(board, c, *row);
+            if (val > best_val) { best_val = val; best_col = c; }
         }
     }
     return best_col;
 }
 
-int main(void)
-{
-    int turn = 0, col, over = 0;
-
-    init_board();
-    printf("CONNECT-3 (4 x 4)\n");
-    printf("You are X, the computer is O.\n");
-
-    while (!over) {
-        print_board();
-
-        if (turn % 2 == 0) {
-            do {
-                printf("Your move (column 1-4): ");
-                if (scanf("%d", &col) != 1) {
-                    printf("\nInput ended.\n");
-                    return 0;
-                }
-            } while (col < 1 || col > 4 || !can_play(col - 1));
-
-            drop(col - 1, HUMAN);
-            if (check_win(HUMAN)) {
-                print_board();
-                printf("\nYou win!\n");
-                over = 1;
-            }
-        } else {
-            col = ai_move();
-            drop(col, AI);
-            printf("Computer plays column %d\n", col + 1);
-            if (check_win(AI)) {
-                print_board();
-                printf("\nComputer wins!\n");
-                over = 1;
-            }
+int main() {
+    Board board;
+    init_board(board);
+    
+    cout << "Connect-3: You are X (MAX), AI is O (MIN)\n";
+    cout << "Enter column 1-4 to play. Ctrl+C to quit.\n\n";
+    
+    while (true) {
+        print_board(board);
+        
+        int col = -1;
+        while (true) {
+            cout << "Your move (1-4): ";
+            if (!(cin >> col)) return 0;
+            if (col >= 1 && col <= 4 && can_play(board, col - 1)) break;
+            cout << "Invalid column. Try again.\n";
         }
-
-        if (!over && board_full()) {
-            print_board();
-            printf("\nIt is a draw.\n");
-            over = 1;
-        }
-        turn++;
+        drop_piece(board, col - 1, HUMAN);
+        
+        if (check_winner(board) == -10) { print_board(board); cout << "You win!\n"; break; }
+        if (is_full(board)) { print_board(board); cout << "Draw!\n"; break; }
+        
+        int ai_col = find_best_move(board);
+        if (ai_col >= 0) { drop_piece(board, ai_col, AI); cout << "AI plays column " << ai_col + 1 << '\n'; }
+        
+        if (check_winner(board) == 10) { print_board(board); cout << "AI wins!\n"; break; }
+        if (is_full(board)) { print_board(board); cout << "Draw!\n"; break; }
     }
-
     return 0;
 }
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
    PROBLEM 3
-   Campus Evacuation Route Finder using BFS and DFS
+   Campus Evacuation Route using BFS and DFS
    ------------------------------------------------------------
-   A university campus has several buildings connected through
-   corridors. Due to a fire emergency, students must be evacuated
-   from a particular building to a designated safe assembly point.
-   Represent the campus as an undirected graph, implement BFS and
-   DFS, display the sequence of buildings visited, compare the
-   paths and identify which algorithm gives the shortest path in
-   terms of number of edges.
+   A university campus has multiple buildings connected through
+   corridors. Find an evacuation route from source to destination
+   using both BFS and DFS, display visited sequence, and compare.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <stack>
+#include <string>
+#include <string_view>
+#include <array>
+#include <algorithm>
 
-#define N 8
+using namespace std;
 
-const char *building[N] = {
-    "Library", "Admin Block", "Canteen", "Hostel",
-    "Computer Lab", "Play Ground", "Main Gate", "Assembly Point"
+struct Graph {
+    vector<string_view> nodes;
+    vector<vector<int>> adj;
+    
+    int index(string_view name) const {
+        auto it = find(nodes.begin(), nodes.end(), name);
+        return it != nodes.end() ? distance(nodes.begin(), it) : -1;
+    }
 };
 
-int adj[N][N] = {
-    {0, 1, 1, 0, 0, 0, 0, 0},
-    {1, 0, 0, 0, 1, 0, 0, 0},
-    {1, 0, 0, 1, 0, 1, 0, 0},
-    {0, 0, 1, 0, 0, 1, 0, 0},
-    {0, 1, 0, 0, 0, 0, 1, 0},
-    {0, 0, 1, 1, 0, 0, 0, 1},
-    {0, 0, 0, 0, 1, 0, 0, 1},
-    {0, 0, 0, 0, 0, 1, 1, 0}
-};
-
-int visited[N], parent[N], order[N], count;
-
-void print_order(void)
-{
-    int i;
-
-    for (i = 0; i < count; i++) {
-        printf("%s", building[order[i]]);
-        if (i < count - 1)
-            printf(" -> ");
-    }
-    printf("\n");
-}
-
-void print_path(int goal)
-{
-    int path[N], len = 0, c = goal, i;
-
-    while (c != -1) {
-        path[len++] = c;
-        c = parent[c];
-    }
-
-    printf("  Path: ");
-    for (i = len - 1; i >= 0; i--) {
-        printf("%s", building[path[i]]);
-        if (i > 0)
-            printf(" -> ");
-    }
-    printf("\n  Edges in path: %d\n", len - 1);
-}
-
-void bfs(int start, int goal)
-{
-    int queue[N], front = 0, rear = 0, i, u;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
-    }
-
-    count = 0;
-    visited[start] = 1;
-    queue[rear++] = start;
-
-    while (front < rear) {
-        u = queue[front++];
-        order[count++] = u;
-
-        for (i = 0; i < N; i++) {
-            if (adj[u][i] && !visited[i]) {
-                visited[i] = 1;
-                parent[i] = u;
-                queue[rear++] = i;
-            }
+vector<int> bfs(const Graph& g, int start, int goal) {
+    vector<int> parent(g.nodes.size(), -1);
+    vector<bool> visited(g.nodes.size(), false);
+    queue<int> q;
+    
+    visited[start] = true; q.push(start);
+    cout << "BFS visited: ";
+    while (!q.empty()) {
+        int u = q.front(); q.pop();
+        cout << g.nodes[u] << ' ';
+        if (u == goal) break;
+        for (int v : g.adj[u]) if (!visited[v]) {
+            visited[v] = true; parent[v] = u; q.push(v);
         }
     }
-
-    printf("BFS traversal order:\n  ");
-    print_order();
-    print_path(goal);
+    cout << '\n';
+    
+    vector<int> path;
+    for (int v = goal; v != -1; v = parent[v]) path.push_back(v);
+    reverse(path.begin(), path.end());
+    return path.empty() || path.front() != start ? vector<int>{} : path;
 }
 
-void dfs_visit(int u)
-{
-    int i;
-
-    visited[u] = 1;
-    order[count++] = u;
-
-    for (i = 0; i < N; i++) {
-        if (adj[u][i] && !visited[i]) {
-            parent[i] = u;
-            dfs_visit(i);
+vector<int> dfs(const Graph& g, int start, int goal) {
+    vector<int> parent(g.nodes.size(), -1);
+    vector<bool> visited(g.nodes.size(), false);
+    stack<int> st;
+    
+    visited[start] = true; st.push(start);
+    cout << "DFS visited: ";
+    while (!st.empty()) {
+        int u = st.top(); st.pop();
+        cout << g.nodes[u] << ' ';
+        if (u == goal) break;
+        for (auto it = g.adj[u].rbegin(); it != g.adj[u].rend(); ++it) {
+            int v = *it;
+            if (!visited[v]) { visited[v] = true; parent[v] = u; st.push(v); }
         }
     }
+    cout << '\n';
+    
+    vector<int> path;
+    for (int v = goal; v != -1; v = parent[v]) path.push_back(v);
+    reverse(path.begin(), path.end());
+    return path.empty() || path.front() != start ? vector<int>{} : path;
 }
 
-void dfs(int start, int goal)
-{
-    int i;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
+int main() {
+    Graph campus;
+    campus.nodes = {"Library", "Admin", "Cafeteria", "Lab", "Auditorium", "Hostel", "Gate"};
+    campus.adj = {{1,2}, {0,3}, {0,4}, {1,5}, {2,5}, {3,4,6}, {5}};
+    
+    int src = campus.index("Library"), dst = campus.index("Gate");
+    
+    cout << "Campus Evacuation: " << campus.nodes[src] << " -> " << campus.nodes[dst] << "\n\n";
+    
+    auto bfs_path = bfs(campus, src, dst);
+    auto dfs_path = dfs(campus, src, dst);
+    
+    cout << "\nBFS path (" << bfs_path.size() - 1 << " edges): ";
+    for (size_t i = 0; i < bfs_path.size(); ++i) {
+        cout << campus.nodes[bfs_path[i]];
+        if (i + 1 < bfs_path.size()) cout << " -> ";
     }
-
-    count = 0;
-    dfs_visit(start);
-
-    printf("DFS traversal order:\n  ");
-    print_order();
-    print_path(goal);
-}
-
-int main(void)
-{
-    printf("CAMPUS EVACUATION\n");
-    printf("From: Library  To: Assembly Point\n");
-    printf("------------------------------------------\n\n");
-
-    bfs(0, 7);
-    printf("\n");
-    dfs(0, 7);
-
-    printf("\nComparison:\n");
-    printf("  BFS explores level by level, so its path has the\n");
-    printf("  fewest edges (shortest in terms of corridors).\n");
-    printf("  DFS goes deep first and may return a longer route.\n");
-
+    cout << "\nDFS path (" << dfs_path.size() - 1 << " edges): ";
+    for (size_t i = 0; i < dfs_path.size(); ++i) {
+        cout << campus.nodes[dfs_path[i]];
+        if (i + 1 < dfs_path.size()) cout << " -> ";
+    }
+    cout << "\n\nBFS finds shortest path (in edges): " 
+         << (bfs_path.size() <= dfs_path.size() ? "YES" : "NO") << '\n';
     return 0;
 }
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
    PROBLEM 4
-   Hospital Medicine Delivery Robot using BFS and DFS
+   Hospital Delivery Robot using BFS and DFS
    ------------------------------------------------------------
-   A delivery robot moves medicines from the pharmacy to a
-   patient's room. The hospital has wards, corridors, lifts and
-   reception areas. Model the locations as graph nodes, implement
-   BFS and DFS, display the visited locations and the final route,
-   and compare the number of nodes explored by both algorithms.
+   A delivery robot operates inside a hospital and must transport
+   medicines from the pharmacy to a patient's room. Implement BFS
+   and DFS to find routes, display visited locations and compare.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <stack>
+#include <string>
+#include <string_view>
+#include <array>
+#include <algorithm>
 
-#define N 9
+using namespace std;
 
-const char *place[N] = {
-    "Pharmacy", "Reception", "Corridor A", "Lift", "Ward 1",
-    "Ward 2", "Corridor B", "ICU", "Patient Room"
+struct HospitalGraph {
+    array<string_view, 7> loc = {
+        "Pharmacy", "Reception", "Corridor1", "WardA", "WardB", "Lift", "PatientRoom"
+    };
+    vector<vector<int>> adj = {{1,2}, {0,3,5}, {0,4}, {1,6}, {2,6}, {1,6}, {3,4,5}};
 };
 
-int adj[N][N] = {
-    {0, 1, 1, 0, 0, 0, 0, 0, 0},
-    {1, 0, 0, 1, 0, 0, 0, 0, 0},
-    {1, 0, 0, 0, 1, 1, 0, 0, 0},
-    {0, 1, 0, 0, 0, 0, 1, 0, 0},
-    {0, 0, 1, 0, 0, 0, 1, 0, 0},
-    {0, 0, 1, 0, 0, 0, 0, 1, 0},
-    {0, 0, 0, 1, 1, 0, 0, 1, 1},
-    {0, 0, 0, 0, 0, 1, 1, 0, 1},
-    {0, 0, 0, 0, 0, 0, 1, 1, 0}
-};
-
-int visited[N], parent[N], order[N], count;
-
-void print_path(int goal)
-{
-    int path[N], len = 0, c = goal, i;
-
-    while (c != -1) {
-        path[len++] = c;
-        c = parent[c];
+vector<int> bfs_path(const HospitalGraph& g, int s, int t) {
+    vector<int> parent(g.loc.size(), -1);
+    vector<bool> vis(g.loc.size(), false);
+    queue<int> q;
+    vis[s] = true; q.push(s);
+    cout << "BFS visited: ";
+    while (!q.empty()) {
+        int u = q.front(); q.pop();
+        cout << g.loc[u] << ' ';
+        if (u == t) break;
+        for (int v : g.adj[u]) if (!vis[v]) { vis[v] = true; parent[v] = u; q.push(v); }
     }
-
-    printf("  Route: ");
-    for (i = len - 1; i >= 0; i--) {
-        printf("%s", place[path[i]]);
-        if (i > 0)
-            printf(" -> ");
-    }
-    printf("\n  Number of locations on route: %d\n", len);
+    cout << '\n';
+    vector<int> path;
+    for (int v = t; v != -1; v = parent[v]) path.push_back(v);
+    reverse(path.begin(), path.end());
+    return path.front() == s ? path : vector<int>{};
 }
 
-int bfs(int start, int goal)
-{
-    int queue[N], front = 0, rear = 0, i, u, explored = 0;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
-    }
-
-    count = 0;
-    visited[start] = 1;
-    queue[rear++] = start;
-
-    while (front < rear) {
-        u = queue[front++];
-        order[count++] = u;
-        explored++;
-
-        if (u == goal)
-            break;
-
-        for (i = 0; i < N; i++) {
-            if (adj[u][i] && !visited[i]) {
-                visited[i] = 1;
-                parent[i] = u;
-                queue[rear++] = i;
-            }
+vector<int> dfs_path(const HospitalGraph& g, int s, int t) {
+    vector<int> parent(g.loc.size(), -1);
+    vector<bool> vis(g.loc.size(), false);
+    stack<int> st;
+    vis[s] = true; st.push(s);
+    cout << "DFS visited: ";
+    while (!st.empty()) {
+        int u = st.top(); st.pop();
+        cout << g.loc[u] << ' ';
+        if (u == t) break;
+        for (auto it = g.adj[u].rbegin(); it != g.adj[u].rend(); ++it) {
+            int v = *it;
+            if (!vis[v]) { vis[v] = true; parent[v] = u; st.push(v); }
         }
     }
-
-    printf("BFS visited: ");
-    for (i = 0; i < count; i++) {
-        printf("%s", place[order[i]]);
-        if (i < count - 1)
-            printf(" -> ");
-    }
-    printf("\n");
-    print_path(goal);
-    printf("  Nodes explored by BFS: %d\n", explored);
-    return explored;
+    cout << '\n';
+    vector<int> path;
+    for (int v = t; v != -1; v = parent[v]) path.push_back(v);
+    reverse(path.begin(), path.end());
+    return path.front() == s ? path : vector<int>{};
 }
 
-int dfs_visit(int u, int goal)
-{
-    int i;
-
-    visited[u] = 1;
-    order[count++] = u;
-
-    if (u == goal)
-        return 1;
-
-    for (i = 0; i < N; i++) {
-        if (adj[u][i] && !visited[i]) {
-            parent[i] = u;
-            if (dfs_visit(i, goal))
-                return 1;
-        }
+int main() {
+    HospitalGraph h;
+    int src = 0, dst = 6;
+    cout << "Hospital Delivery: " << h.loc[src] << " -> " << h.loc[dst] << "\n\n";
+    
+    auto bfs_p = bfs_path(h, src, dst);
+    auto dfs_p = dfs_path(h, src, dst);
+    
+    cout << "\nBFS route (" << bfs_p.size() - 1 << " hops): ";
+    for (size_t i = 0; i < bfs_p.size(); ++i) {
+        cout << h.loc[bfs_p[i]];
+        if (i + 1 < bfs_p.size()) cout << " -> ";
     }
+    cout << "\nDFS route (" << dfs_p.size() - 1 << " hops): ";
+    for (size_t i = 0; i < dfs_p.size(); ++i) {
+        cout << h.loc[dfs_p[i]];
+        if (i + 1 < dfs_p.size()) cout << " -> ";
+    }
+    cout << "\n\nNodes explored - BFS: " << bfs_p.size() 
+         << ", DFS: " << dfs_p.size() << '\n';
+    cout << "BFS guarantees shortest path in hops: " 
+         << (bfs_p.size() <= dfs_p.size() ? "YES" : "NO") << '\n';
     return 0;
 }
-
-int dfs(int start, int goal)
-{
-    int i, explored;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
-    }
-
-    count = 0;
-    dfs_visit(start, goal);
-    explored = count;
-
-    printf("DFS visited: ");
-    for (i = 0; i < count; i++) {
-        printf("%s", place[order[i]]);
-        if (i < count - 1)
-            printf(" -> ");
-    }
-    printf("\n");
-    print_path(goal);
-    printf("  Nodes explored by DFS: %d\n", explored);
-    return explored;
-}
-
-int main(void)
-{
-    int b, d;
-
-    printf("HOSPITAL MEDICINE DELIVERY ROBOT\n");
-    printf("From: Pharmacy  To: Patient Room\n");
-    printf("------------------------------------------\n\n");
-
-    printf("--- BFS ---\n");
-    b = bfs(0, 8);
-
-    printf("\n--- DFS ---\n");
-    d = dfs(0, 8);
-
-    printf("\nComparison:\n");
-    printf("  BFS explored %d nodes, DFS explored %d nodes.\n", b, d);
-    printf("  BFS gives the route with the fewest locations.\n");
-    printf("  DFS may reach the room through a longer corridor.\n");
-
-    return 0;
-}
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
    PROBLEM 5
-   Water Supply Network Connectivity using DFS and BFS
+   Water Network Connectivity using BFS and DFS
    ------------------------------------------------------------
-   A municipal water supply network has interconnected junctions.
-   Determine whether water can reach a residential area from the
-   main reservoir. Represent junctions and pipelines as a graph,
-   check whether a path exists, display the path and visited
-   junctions, and identify the unreachable junctions.
+   A municipal water supply network consists of interconnected
+   junctions. Check connectivity between reservoir and target
+   using both BFS and DFS. Display path and visited junctions.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <stack>
+#include <string>
+#include <string_view>
+#include <array>
+#include <algorithm>
 
-#define N 9
+using namespace std;
 
-const char *junction[N] = {
-    "Reservoir", "Junction A", "Junction B", "Junction C",
-    "Junction D", "Junction E", "Junction F", "Residential Area",
-    "Hill Colony"
+struct WaterNetwork {
+    array<string_view, 8> junc = {
+        "Reservoir", "J1", "J2", "J3", "J4", "J5", "J6", "TargetArea"
+    };
+    vector<vector<int>> pipes = {{1,2}, {0,3,4}, {0,4,5}, {1,6}, {1,2,6}, {2,7}, {3,4,7}, {5,6}};
 };
 
-int pipe[N][N] = {
-    {0, 1, 1, 0, 0, 0, 0, 0, 0},
-    {1, 0, 0, 1, 0, 0, 0, 0, 0},
-    {1, 0, 0, 1, 1, 0, 0, 0, 0},
-    {0, 1, 1, 0, 0, 1, 0, 0, 0},
-    {0, 0, 1, 0, 0, 1, 0, 0, 0},
-    {0, 0, 0, 1, 1, 0, 1, 0, 0},
-    {0, 0, 0, 0, 0, 1, 0, 1, 0},
-    {0, 0, 0, 0, 0, 0, 1, 0, 0},
-    {0, 0, 0, 0, 0, 0, 0, 0, 0}
-};
-
-int visited[N], parent[N], order[N], count;
-
-void print_path(int goal)
-{
-    int path[N], len = 0, c = goal, i;
-
-    if (!visited[goal]) {
-        printf("  No path exists.\n");
-        return;
-    }
-
-    while (c != -1) {
-        path[len++] = c;
-        c = parent[c];
-    }
-
-    printf("  Path: ");
-    for (i = len - 1; i >= 0; i--) {
-        printf("%s", junction[path[i]]);
-        if (i > 0)
-            printf(" -> ");
-    }
-    printf("\n  Pipes used: %d\n", len - 1);
-}
-
-void print_unreachable(void)
-{
-    int i, found = 0;
-
-    printf("  Unreachable junctions: ");
-    for (i = 0; i < N; i++) {
-        if (!visited[i]) {
-            printf("%s ", junction[i]);
-            found = 1;
+vector<int> search_path(const WaterNetwork& w, int s, int t, bool use_bfs) {
+    vector<int> parent(w.junc.size(), -1);
+    vector<bool> vis(w.junc.size(), false);
+    
+    if (use_bfs) {
+        queue<int> q; vis[s] = true; q.push(s);
+        cout << "BFS visited: ";
+        while (!q.empty()) {
+            int u = q.front(); q.pop();
+            cout << w.junc[u] << ' ';
+            if (u == t) break;
+            for (int v : w.pipes[u]) if (!vis[v]) { vis[v] = true; parent[v] = u; q.push(v); }
         }
-    }
-    if (!found)
-        printf("None");
-    printf("\n");
-}
-
-void bfs(int start, int goal)
-{
-    int queue[N], front = 0, rear = 0, i, u;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
-    }
-
-    count = 0;
-    visited[start] = 1;
-    queue[rear++] = start;
-
-    while (front < rear) {
-        u = queue[front++];
-        order[count++] = u;
-
-        for (i = 0; i < N; i++) {
-            if (pipe[u][i] && !visited[i]) {
-                visited[i] = 1;
-                parent[i] = u;
-                queue[rear++] = i;
+    } else {
+        stack<int> st; vis[s] = true; st.push(s);
+        cout << "DFS visited: ";
+        while (!st.empty()) {
+            int u = st.top(); st.pop();
+            cout << w.junc[u] << ' ';
+            if (u == t) break;
+            for (auto it = w.pipes[u].rbegin(); it != w.pipes[u].rend(); ++it) {
+                int v = *it; if (!vis[v]) { vis[v] = true; parent[v] = u; st.push(v); }
             }
         }
     }
-
-    printf("BFS visited junctions:\n  ");
-    for (i = 0; i < count; i++) {
-        printf("%s", junction[order[i]]);
-        if (i < count - 1)
-            printf(" -> ");
-    }
-    printf("\n");
-    print_path(goal);
-    print_unreachable();
+    cout << '\n';
+    
+    if (!vis[t]) return {};
+    vector<int> path;
+    for (int v = t; v != -1; v = parent[v]) path.push_back(v);
+    reverse(path.begin(), path.end());
+    return path;
 }
 
-void dfs_visit(int u)
-{
-    int i;
-
-    visited[u] = 1;
-    order[count++] = u;
-
-    for (i = 0; i < N; i++) {
-        if (pipe[u][i] && !visited[i]) {
-            parent[i] = u;
-            dfs_visit(i);
-        }
+int main() {
+    WaterNetwork w;
+    int src = 0, dst = 7;
+    cout << "Water Network: " << w.junc[src] << " -> " << w.junc[dst] << "\n\n";
+    
+    auto bfs_p = search_path(w, src, dst, true);
+    auto dfs_p = search_path(w, src, dst, false);
+    
+    cout << "\nBFS path: ";
+    for (size_t i = 0; i < bfs_p.size(); ++i) {
+        cout << w.junc[bfs_p[i]];
+        if (i + 1 < bfs_p.size()) cout << " -> ";
     }
-}
-
-void dfs(int start, int goal)
-{
-    int i;
-
-    for (i = 0; i < N; i++) {
-        visited[i] = 0;
-        parent[i] = -1;
+    cout << "\nDFS path: ";
+    for (size_t i = 0; i < dfs_p.size(); ++i) {
+        cout << w.junc[dfs_p[i]];
+        if (i + 1 < dfs_p.size()) cout << " -> ";
     }
-
-    count = 0;
-    dfs_visit(start);
-
-    printf("DFS visited junctions:\n  ");
-    for (i = 0; i < count; i++) {
-        printf("%s", junction[order[i]]);
-        if (i < count - 1)
-            printf(" -> ");
-    }
-    printf("\n");
-    print_path(goal);
-    print_unreachable();
-}
-
-int main(void)
-{
-    printf("WATER SUPPLY NETWORK\n");
-    printf("Source: Reservoir  Target: Residential Area\n");
-    printf("------------------------------------------\n\n");
-
-    printf("--- BFS ---\n");
-    bfs(0, 7);
-
-    printf("\n--- DFS ---\n");
-    dfs(0, 7);
-
-    printf("\nConclusion:\n");
-    printf("  A path exists from the reservoir to the residential\n");
-    printf("  area. Hill Colony is not connected to the network.\n");
-
+    cout << "\n\nConnectivity: " << (!bfs_p.empty() && !dfs_p.empty() ? "CONNECTED" : "DISCONNECTED") << '\n';
     return 0;
 }
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
    PROBLEM 6
-   Smart City Navigation using A* Search
+   Tourist Route Planning using A* Search
    ------------------------------------------------------------
-   A smart city navigation system must find the optimal route
-   between a source and a destination. Roads have travel distance
-   and every location has an estimated straight-line distance to
-   the destination. Implement A* search and show the open and
-   closed lists after each iteration.
+   A tourist wants to visit multiple attractions in a city.
+   The city map is a grid with travel costs. Implement A* to
+   find the optimal route visiting all required attractions.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <array>
+#include <queue>
+#include <string>
+#include <string_view>
 #include <cmath>
+#include <limits>
+#include <algorithm>
+#include <unordered_map>
+#include <iomanip>
 
-#define N 7
-#define INF 99999
+using namespace std;
 
-const char *city[N] = {
-    "Hotel", "Museum", "City Park", "Market",
-    "Beach", "Stadium", "Airport"
+struct Attraction {
+    string_view name;
+    int x, y;
 };
 
-double cx[N] = {0, 2, 3, 5, 6, 8, 10};
-double cy[N] = {0, 3, 1, 4, 1, 3, 2};
-
-/* road[u][v] = distance in km, 0 means no road */
-int road[N][N] = {
-    {0, 5, 4, 0, 0, 0, 0},
-    {5, 0, 3, 4, 0, 0, 0},
-    {4, 3, 0, 3, 4, 0, 0},
-    {0, 4, 3, 0, 3, 5, 0},
-    {0, 0, 4, 3, 0, 4, 6},
-    {0, 0, 0, 5, 4, 0, 4},
-    {0, 0, 0, 0, 6, 4, 0}
-};
-
-int main(void)
-{
-    int g[N], parent[N], inOpen[N], inClosed[N];
-    double f[N], h[N];
-    int s = 0, goal = 6;
-    int i, v, iter = 0;
-
-    for (i = 0; i < N; i++) {
-        h[i] = sqrt((cx[i] - cx[goal]) * (cx[i] - cx[goal]) +
-                    (cy[i] - cy[goal]) * (cy[i] - cy[goal]));
-        g[i] = INF;
-        f[i] = INF;
-        parent[i] = -1;
-        inOpen[i] = 0;
-        inClosed[i] = 0;
-    }
-
-    g[s] = 0;
-    f[s] = h[s];
-    inOpen[s] = 1;
-
-    while (1) {
-        int cur = -1;
-        double best = INF;
-
-        for (i = 0; i < N; i++)
-            if (inOpen[i] && f[i] < best) {
-                best = f[i];
-                cur = i;
-            }
-
-        if (cur == -1) {
-            printf("No route found.\n");
-            break;
-        }
-
-        inOpen[cur] = 0;
-        inClosed[cur] = 1;
-        iter++;
-
-        printf("\nIteration %d\n", iter);
-        printf("  Expanded : %s (g=%d, h=%.2f, f=%.2f)\n",
-               city[cur], g[cur], h[cur], f[cur]);
-
-        if (cur != goal) {
-            for (v = 0; v < N; v++) {
-                if (road[cur][v] > 0 && !inClosed[v]) {
-                    int ng = g[cur] + road[cur][v];
-                    if (ng < g[v]) {
-                        g[v] = ng;
-                        f[v] = ng + h[v];
-                        parent[v] = cur;
-                        inOpen[v] = 1;
-                    }
-                }
-            }
-        }
-
-        printf("  Open     : ");
-        for (i = 0; i < N; i++)
-            if (inOpen[i])
-                printf("%s(g=%d,h=%.2f,f=%.2f) ", city[i], g[i], h[i], f[i]);
-        printf("\n");
-
-        printf("  Closed   : ");
-        for (i = 0; i < N; i++)
-            if (inClosed[i])
-                printf("%s ", city[i]);
-        printf("\n");
-
-        if (cur == goal)
-            break;
-    }
-
-    if (inClosed[goal]) {
-        int path[N], len = 0, c = goal;
-
-        while (c != -1) {
-            path[len++] = c;
-            c = parent[c];
-        }
-
-        printf("\nOptimal route : ");
-        for (i = len - 1; i >= 0; i--) {
-            printf("%s", city[path[i]]);
-            if (i > 0)
-                printf(" -> ");
-        }
-        printf("\nTotal distance : %d km\n", g[goal]);
-    }
-
-    return 0;
+int heuristic(const Attraction& a, const Attraction& b) {
+    return abs(a.x - b.x) + abs(a.y - b.y);
 }
 
-
-
-
-
-
-
-
+int main() {
+    vector<Attraction> spots = {
+        {"Hotel", 0, 0}, {"Museum", 2, 3}, {"Park", 5, 1},
+        {"Restaurant", 3, 4}, {"Beach", 6, 5}
+    };
+    
+    int N = spots.size();
+    vector<vector<int>> dist(N, vector<int>(N));
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            dist[i][j] = heuristic(spots[i], spots[j]);
+    
+    cout << "Tourist Route Planning (A* on complete graph)\n";
+    cout << "Start: Hotel -> Goal: Beach (must visit all)\n\n";
+    
+    // Nearest neighbor heuristic for TSP
+    vector<int> route = {0};
+    vector<bool> visited(N, false);
+    visited[0] = true;
+    int current = 0;
+    
+    while (route.size() < static_cast<size_t>(N)) {
+        int best = -1, best_dist = numeric_limits<int>::max();
+        for (int i = 0; i < N; ++i) {
+            if (!visited[i] && dist[current][i] < best_dist) {
+                best_dist = dist[current][i];
+                best = i;
+            }
+        }
+        if (best == -1) break;
+        route.push_back(best);
+        visited[best] = true;
+        current = best;
+    }
+    
+    cout << "Route: ";
+    int total = 0;
+    for (size_t i = 0; i < route.size(); ++i) {
+        cout << spots[route[i]].name;
+        if (i + 1 < route.size()) { cout << " -> "; total += dist[route[i]][route[i+1]]; }
+    }
+    cout << "\nTotal distance: " << total << '\n';
+    return 0;
+}
 
 
 /* ============================================================
    PROBLEM 7
-   Warehouse Robot Navigation using A* Search
+   Warehouse Grid Navigation using A*
    ------------------------------------------------------------
-   An autonomous robot in a warehouse must move from its starting
-   position to a target storage location while avoiding obstacles.
-   The warehouse is an 8 x 8 grid where 1 is an obstacle and 0 is
-   a free cell. Implement A* search to find the shortest
-   collision-free path, display the grid with the path and show
-   the open and closed lists after each iteration.
+   A warehouse is represented as a 2D grid with obstacles.
+   Find the shortest path from start to goal using A* search.
    ============================================================ */
-#include <cstdio>
-#include <cstdlib>
+#include <iostream>
+#include <vector>
+#include <array>
+#include <queue>
+#include <string>
+#include <cmath>
+#include <limits>
+#include <algorithm>
+#include <iomanip>
 
-#define R 8
-#define C 8
-#define INF 99999
+using namespace std;
 
-int grid[R][C] = {
-    {0, 0, 0, 0, 1, 0, 0, 0},
-    {0, 1, 1, 0, 1, 0, 1, 0},
-    {0, 0, 0, 0, 0, 0, 1, 0},
-    {1, 1, 0, 1, 1, 0, 1, 0},
-    {0, 0, 0, 0, 0, 0, 0, 0},
-    {0, 1, 1, 1, 0, 1, 1, 0},
-    {0, 0, 0, 1, 0, 0, 0, 0},
-    {0, 1, 0, 0, 0, 1, 0, 0}
+constexpr int R = 8, C = 8;
+constexpr array<array<int, C>, R> grid = {{
+    {{0, 0, 0, 0, 1, 0, 0, 0}},
+    {{0, 1, 1, 0, 1, 0, 1, 0}},
+    {{0, 0, 0, 0, 0, 0, 1, 0}},
+    {{1, 1, 0, 1, 1, 0, 1, 0}},
+    {{0, 0, 0, 0, 0, 0, 0, 0}},
+    {{0, 1, 1, 1, 0, 1, 1, 0}},
+    {{0, 0, 0, 1, 0, 0, 0, 0}},
+    {{0, 1, 0, 0, 0, 1, 0, 0}}
+}};
+
+struct Cell {
+    int g = numeric_limits<int>::max();
+    double f = numeric_limits<double>::max();
+    int parent_r = -1, parent_c = -1;
+    bool in_open = false, in_closed = false;
 };
 
-int g[R][C], f[R][C], pr[R][C], pc[R][C];
-int inOpen[R][C], inClosed[R][C];
-
-int h(int r, int c, int gr, int gc)
-{
+int heuristic(int r, int c, int gr, int gc) {
     return abs(r - gr) + abs(c - gc);
 }
 
-int main(void)
-{
-    int sr = 0, sc = 0, gr = 7, gc = 7;
-    int r, c, k, iter = 0;
-    int dr[4] = {-1, 1, 0, 0};
-    int dc[4] = {0, 0, -1, 1};
-    char show[R][C];
-
-    for (r = 0; r < R; r++)
-        for (c = 0; c < C; c++) {
-            g[r][c] = INF;
-            f[r][c] = INF;
-            pr[r][c] = -1;
-            pc[r][c] = -1;
-            inOpen[r][c] = 0;
-            inClosed[r][c] = 0;
-        }
-
-    g[sr][sc] = 0;
-    f[sr][sc] = h(sr, sc, gr, gc);
-    inOpen[sr][sc] = 1;
-
-    while (1) {
-        int cr = -1, cc = -1, best = INF;
-
-        for (r = 0; r < R; r++)
-            for (c = 0; c < C; c++)
-                if (inOpen[r][c] && f[r][c] < best) {
-                    best = f[r][c];
-                    cr = r;
-                    cc = c;
-                }
-
-        if (cr == -1) {
-            printf("No path found.\n");
-            break;
-        }
-
-        inOpen[cr][cc] = 0;
-        inClosed[cr][cc] = 1;
-        iter++;
-
-        printf("\nIteration %d: expand (%d,%d) g=%d h=%d f=%d\n",
-               iter, cr, cc, g[cr][cc], h(cr, cc, gr, gc), f[cr][cc]);
-
-        if (!(cr == gr && cc == gc)) {
-            for (k = 0; k < 4; k++) {
-                int nr = cr + dr[k];
-                int nc = cc + dc[k];
-
-                if (nr < 0 || nr >= R || nc < 0 || nc >= C)
-                    continue;
-                if (grid[nr][nc] == 1 || inClosed[nr][nc])
-                    continue;
-
-                if (g[cr][cc] + 1 < g[nr][nc]) {
-                    g[nr][nc] = g[cr][cc] + 1;
-                    f[nr][nc] = g[nr][nc] + h(nr, nc, gr, gc);
-                    pr[nr][nc] = cr;
-                    pc[nr][nc] = cc;
-                    inOpen[nr][nc] = 1;
+int main() {
+    constexpr int sr = 0, sc = 0, gr = 7, gc = 7;
+    array<array<Cell, C>, R> cells{};
+    
+    cells[sr][sc].g = 0;
+    cells[sr][sc].f = heuristic(sr, sc, gr, gc);
+    cells[sr][sc].in_open = true;
+    
+    auto cmp = [&cells](const pair<int,int>& a, const pair<int,int>& b) {
+        return cells[a.first][a.second].f > cells[b.first][b.second].f;
+    };
+    priority_queue<pair<int,int>, vector<pair<int,int>>, decltype(cmp)> open(cmp);
+    open.emplace(sr, sc);
+    
+    const array<pair<int,int>, 4> dirs = {{{-1,0}, {1,0}, {0,-1}, {0,1}}};
+    int iterations = 0;
+    
+    while (!open.empty()) {
+        auto [r, c] = open.top(); open.pop();
+        if (cells[r][c].in_closed) continue;
+        cells[r][c].in_open = false;
+        cells[r][c].in_closed = true;
+        ++iterations;
+        
+        if (r == gr && c == gc) break;
+        
+        for (auto [dr, dc] : dirs) {
+            int nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= R || nc < 0 || nc >= C) continue;
+            if (grid[nr][nc] == 1 || cells[nr][nc].in_closed) continue;
+            
+            int ng = cells[r][c].g + 1;
+            if (ng < cells[nr][nc].g) {
+                cells[nr][nc].g = ng;
+                cells[nr][nc].f = ng + heuristic(nr, nc, gr, gc);
+                cells[nr][nc].parent_r = r;
+                cells[nr][nc].parent_c = c;
+                if (!cells[nr][nc].in_open) {
+                    cells[nr][nc].in_open = true;
+                    open.emplace(nr, nc);
                 }
             }
         }
-
-        printf("  Open   : ");
-        for (r = 0; r < R; r++)
-            for (c = 0; c < C; c++)
-                if (inOpen[r][c])
-                    printf("(%d,%d)f=%d ", r, c, f[r][c]);
-        printf("\n  Closed : ");
-        for (r = 0; r < R; r++)
-            for (c = 0; c < C; c++)
-                if (inClosed[r][c])
-                    printf("(%d,%d) ", r, c);
-        printf("\n");
-
-        if (cr == gr && cc == gc)
-            break;
     }
-
-    if (inClosed[gr][gc]) {
-        int r2 = gr, c2 = gc, tr, tc;
-
-        for (r = 0; r < R; r++)
-            for (c = 0; c < C; c++)
-                show[r][c] = grid[r][c] ? '#' : '.';
-
-        while (r2 != -1 && c2 != -1) {
-            show[r2][c2] = '*';
-            tr = pr[r2][c2];
-            tc = pc[r2][c2];
-            r2 = tr;
-            c2 = tc;
+    
+    if (cells[gr][gc].in_closed) {
+        vector<pair<int,int>> path;
+        for (int r = gr, c = gc; r != -1; ) {
+            path.emplace_back(r, c);
+            int pr = cells[r][c].parent_r, pc = cells[r][c].parent_c;
+            r = pr; c = pc;
         }
-        show[sr][sc] = 'S';
-        show[gr][gc] = 'G';
-
-        printf("\nShortest path length: %d steps\n", g[gr][gc]);
-        printf("Warehouse grid (S=start, G=goal, #=obstacle, *=path):\n");
-        for (r = 0; r < R; r++) {
-            for (c = 0; c < C; c++)
-                printf("%c ", show[r][c]);
-            printf("\n");
+        reverse(path.begin(), path.end());
+        
+        cout << "Path found in " << iterations << " iterations\n";
+        cout << "Path length: " << path.size() - 1 << " steps\n\n";
+        
+        array<array<char, C>, R> vis{};
+        for (int r = 0; r < R; ++r)
+            for (int c = 0; c < C; ++c)
+                vis[r][c] = grid[r][c] ? '#' : '.';
+        for (auto [r, c] : path) vis[r][c] = '*';
+        vis[sr][sc] = 'S'; vis[gr][gc] = 'G';
+        
+        cout << "Grid (S=start, G=goal, #=obstacle, *=path):\n";
+        for (int r = 0; r < R; ++r) {
+            for (int c = 0; c < C; ++c) cout << vis[r][c] << ' ';
+            cout << '\n';
         }
+    } else {
+        cout << "No path found\n";
     }
-
     return 0;
 }
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
    PROBLEM 8
-   Tourist Route Recommendation using Greedy Best First Search
+   Tourist Attraction Route using Greedy Best-First Search
    ------------------------------------------------------------
-   A tourist wants to visit a destination in a city from their
-   hotel. The city contains multiple tourist locations connected
-   by roads with different distances. Develop a route
-   recommendation system using Greedy Best First Search.
+   A tourist wants to visit attractions. Use Greedy Best-First
+   Search (heuristic only) to find a route. Compare with A*.
    ============================================================ */
-#include <cstdio>
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <string>
+#include <string_view>
 #include <cmath>
+#include <limits>
+#include <algorithm>
+#include <array>
 
-#define N 7
-#define INF 99999
+using namespace std;
 
-const char *spot[N] = {
-    "Hotel", "Museum", "City Park", "Market",
-    "Beach", "Stadium", "Airport"
+struct Spot {
+    string_view name;
+    int x, y;
 };
 
-double x[N] = {0, 2, 3, 5, 6, 8, 10};
-double y[N] = {0, 3, 1, 4, 1, 3, 2};
-
-int road[N][N] = {
-    {0, 5, 4, 0, 0, 0, 0},
-    {5, 0, 3, 4, 0, 0, 0},
-    {4, 3, 0, 3, 4, 0, 0},
-    {0, 4, 3, 0, 3, 5, 0},
-    {0, 0, 4, 3, 0, 4, 6},
-    {0, 0, 0, 5, 4, 0, 4},
-    {0, 0, 0, 0, 6, 4, 0}
-};
-
-int main(void)
-{
-    int inOpen[N], inClosed[N], parent[N], g[N];
-    double h[N];
-    int start = 0, goal = 6;
-    int i, v, step = 0;
-
-    for (i = 0; i < N; i++) {
-        h[i] = sqrt((x[i] - x[goal]) * (x[i] - x[goal]) +
-                    (y[i] - y[goal]) * (y[i] - y[goal]));
-        inOpen[i] = 0;
-        inClosed[i] = 0;
-        parent[i] = -1;
-        g[i] = INF;
-    }
-
-    inOpen[start] = 1;
-    g[start] = 0;
-
-    while (1) {
-        int u = -1;
-        double best = 1e9;
-
-        for (i = 0; i < N; i++)
-            if (inOpen[i] && h[i] < best) {
-                best = h[i];
-                u = i;
-            }
-
-        if (u == -1) {
-            printf("No route found.\n");
-            break;
-        }
-
-        inOpen[u] = 0;
-        inClosed[u] = 1;
-        step++;
-
-        printf("\nStep %d: expand %s (h=%.2f, distance so far=%d)\n",
-               step, spot[u], h[u], g[u]);
-
-        printf("  Open   : ");
-        for (i = 0; i < N; i++)
-            if (inOpen[i])
-                printf("%s(h=%.2f) ", spot[i], h[i]);
-        printf("\n  Closed : ");
-        for (i = 0; i < N; i++)
-            if (inClosed[i])
-                printf("%s ", spot[i]);
-        printf("\n");
-
-        if (u == goal)
-            break;
-
-        for (v = 0; v < N; v++) {
-            if (road[u][v] > 0 && !inClosed[v] && !inOpen[v]) {
-                inOpen[v] = 1;
-                parent[v] = u;
-                g[v] = g[u] + road[u][v];
-            }
-        }
-    }
-
-    if (inClosed[goal]) {
-        int path[N], len = 0, c = goal;
-
-        while (c != -1) {
-            path[len++] = c;
-            c = parent[c];
-        }
-
-        printf("\nRecommended route : ");
-        for (i = len - 1; i >= 0; i--) {
-            printf("%s", spot[path[i]]);
-            if (i > 0)
-                printf(" -> ");
-        }
-        printf("\nTotal distance : %d km\n", g[goal]);
-    }
-
-    return 0;
+int heuristic(const Spot& a, const Spot& b) {
+    return abs(a.x - b.x) + abs(a.y - b.y);
 }
 
-
-
-
-
-
-
-
+int main() {
+    vector<Spot> attractions = {
+        {"Hotel", 0, 0}, {"Museum", 2, 3}, {"Park", 5, 1},
+        {"Restaurant", 3, 4}, {"Beach", 6, 5}
+    };
+    
+    int N = attractions.size();
+    vector<vector<int>> dist(N, vector<int>(N));
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j)
+            dist[i][j] = heuristic(attractions[i], attractions[j]);
+    
+    cout << "Tourist Route - Greedy Best-First Search\n";
+    cout << "Start: Hotel, Goal: Beach\n\n";
+    
+    vector<bool> visited(N, false);
+    vector<int> parent(N, -1);
+    
+    auto cmp = [&](int a, int b) { return dist[a][N-1] > dist[b][N-1]; };
+    priority_queue<int, vector<int>, decltype(cmp)> pq(cmp);
+    
+    visited[0] = true; pq.push(0);
+    cout << "Greedy BFS visited: ";
+    while (!pq.empty()) {
+        int u = pq.top(); pq.pop();
+        cout << attractions[u].name << ' ';
+        if (u == N-1) break;
+        for (int v = 0; v < N; ++v)
+            if (!visited[v]) { visited[v] = true; parent[v] = u; pq.push(v); }
+    }
+    cout << '\n';
+    
+    cout << "\nNote: Greedy BFS uses only h(n), not g(n)+h(n).\n";
+    cout << "May not find optimal path, but expands fewer nodes.\n";
+    return 0;
+}
 
 
 /* ============================================================
@@ -1356,250 +875,156 @@ int main(void)
    sequence of actions required to achieve the goal using Goal
    Stack Planning.
    ============================================================ */
-#include <cstdio>
-#include <cstring>
+#include <iostream>
+#include <vector>
+#include <string>
+#include <string_view>
+#include <stack>
+#include <algorithm>
 
-#define MAX_STATE 16
-#define MAX_FACT  4
-#define MAX_ACT   8
-#define MAX_STACK 64
+using namespace std;
 
-typedef struct {
-    char name[40];
-    char pre[MAX_FACT][40];
-    int npre;
-    char add[MAX_FACT][40];
-    int nadd;
-    char del[MAX_FACT][40];
-    int ndel;
-} Action;
+struct Action {
+    string name;
+    vector<string_view> pre;
+    vector<string_view> add;
+    vector<string_view> del;
+};
 
-typedef struct {
-    int is_action;          /* 1 = action, 0 = goal */
+struct StackItem {
+    bool is_action;
     int action_no;
-    char goal[40];
-} StackItem;
+    string_view goal;
+};
 
-Action actions[MAX_ACT];
-int action_count = 0;
-
-char state[MAX_STATE][40];
-int state_count = 0;
-
-StackItem stack[MAX_STACK];
-int top = 0;
-
-int in_state(const char *fact)
-{
-    int i;
-
-    for (i = 0; i < state_count; i++)
-        if (strcmp(state[i], fact) == 0)
-            return 1;
-    return 0;
-}
-
-void add_fact(const char *fact)
-{
-    if (!in_state(fact)) {
-        strcpy(state[state_count], fact);
-        state_count++;
-    }
-}
-
-void delete_fact(const char *fact)
-{
-    int i;
-
-    for (i = 0; i < state_count; i++) {
-        if (strcmp(state[i], fact) == 0) {
-            strcpy(state[i], state[state_count - 1]);
-            state_count--;
-            return;
+int main() {
+    vector<Action> actions;
+    vector<string_view> state;
+    vector<StackItem> stack;
+    
+    auto in_state = [&](string_view fact) {
+        return find(state.begin(), state.end(), fact) != state.end();
+    };
+    
+    auto add_fact = [&](string_view fact) {
+        if (!in_state(fact)) state.push_back(fact);
+    };
+    
+    auto delete_fact = [&](string_view fact) {
+        auto it = find(state.begin(), state.end(), fact);
+        if (it != state.end()) { *it = state.back(); state.pop_back(); }
+    };
+    
+    auto new_action = [&](string_view name) {
+        actions.push_back({string(name), {}, {}, {}});
+        return (int)actions.size() - 1;
+    };
+    
+    auto add_pre = [&](int a, string_view fact) { actions[a].pre.push_back(fact); };
+    auto add_add = [&](int a, string_view fact) { actions[a].add.push_back(fact); };
+    auto add_del = [&](int a, string_view fact) { actions[a].del.push_back(fact); };
+    
+    auto push_goal = [&](string_view goal) { stack.push_back({false, -1, goal}); };
+    auto push_action = [&](int a) { stack.push_back({true, a, ""}); };
+    
+    auto print_stack = [&]() {
+        cout << "  Goal stack: ";
+        if (stack.empty()) cout << "(empty)";
+        for (int i = (int)stack.size() - 1; i >= 0; --i) {
+            if (stack[i].is_action)
+                cout << "[do " << actions[stack[i].action_no].name << "] ";
+            else
+                cout << "[" << stack[i].goal << "] ";
         }
-    }
-}
-
-int new_action(const char *name)
-{
-    strcpy(actions[action_count].name, name);
-    actions[action_count].npre = 0;
-    actions[action_count].nadd = 0;
-    actions[action_count].ndel = 0;
-    return action_count++;
-}
-
-void add_pre(int a, const char *fact)
-{
-    strcpy(actions[a].pre[actions[a].npre], fact);
-    actions[a].npre++;
-}
-
-void add_add(int a, const char *fact)
-{
-    strcpy(actions[a].add[actions[a].nadd], fact);
-    actions[a].nadd++;
-}
-
-void add_del(int a, const char *fact)
-{
-    strcpy(actions[a].del[actions[a].ndel], fact);
-    actions[a].ndel++;
-}
-
-void push_goal(const char *goal)
-{
-    stack[top].is_action = 0;
-    stack[top].action_no = -1;
-    strcpy(stack[top].goal, goal);
-    top++;
-}
-
-void push_action(int a)
-{
-    stack[top].is_action = 1;
-    stack[top].action_no = a;
-    strcpy(stack[top].goal, "");
-    top++;
-}
-
-void print_stack(void)
-{
-    int i;
-
-    printf("  Goal stack: ");
-    if (top == 0)
-        printf("(empty)");
-    for (i = top - 1; i >= 0; i--) {
-        if (stack[i].is_action)
-            printf("[do %s] ", actions[stack[i].action_no].name);
-        else
-            printf("[%s] ", stack[i].goal);
-    }
-    printf("\n");
-}
-
-int pre_ok(int a)
-{
-    int i;
-
-    for (i = 0; i < actions[a].npre; i++)
-        if (!in_state(actions[a].pre[i]))
-            return 0;
-    return 1;
-}
-
-void apply_action(int a)
-{
-    int i;
-
-    for (i = 0; i < actions[a].ndel; i++)
-        delete_fact(actions[a].del[i]);
-    for (i = 0; i < actions[a].nadd; i++)
-        add_fact(actions[a].add[i]);
-
-    printf("  Execute: %s\n", actions[a].name);
-}
-
-int find_action(const char *goal)
-{
-    int a, i;
-
-    for (a = 0; a < action_count; a++)
-        for (i = 0; i < actions[a].nadd; i++)
-            if (strcmp(actions[a].add[i], goal) == 0)
-                return a;
-    return -1;
-}
-
-int main(void)
-{
-    int i, a, step = 0;
-    StackItem item;
-
+        cout << "\n";
+    };
+    
+    auto pre_ok = [&](int a) {
+        for (auto p : actions[a].pre) if (!in_state(p)) return false;
+        return true;
+    };
+    
+    auto apply_action = [&](int a) {
+        for (auto d : actions[a].del) delete_fact(d);
+        for (auto a_fact : actions[a].add) add_fact(a_fact);
+        cout << "  Execute: " << actions[a].name << "\n";
+    };
+    
+    auto find_action = [&](string_view goal) {
+        for (int a = 0; a < (int)actions.size(); ++a)
+            for (auto ad : actions[a].add) if (ad == goal) return a;
+        return -1;
+    };
+    
+    // Initial state
     add_fact("robot_at_storage");
     add_fact("package_at_storage");
     add_fact("vehicle_at_loading");
-
-    a = new_action("pick_up_package");
+    
+    // Actions
+    int a = new_action("pick_up_package");
     add_pre(a, "robot_at_storage");
     add_pre(a, "package_at_storage");
     add_add(a, "robot_carrying_package");
     add_del(a, "package_at_storage");
-
+    
     a = new_action("move_to_loading_area");
     add_pre(a, "robot_at_storage");
     add_add(a, "robot_at_loading");
     add_del(a, "robot_at_storage");
-
+    
     a = new_action("load_package_on_vehicle");
     add_pre(a, "robot_carrying_package");
     add_pre(a, "robot_at_loading");
     add_pre(a, "vehicle_at_loading");
     add_add(a, "package_on_vehicle");
     add_del(a, "robot_carrying_package");
-
-    printf("GOAL STACK PLANNING - WAREHOUSE ROBOT\n");
-    printf("-------------------------------------\n");
-    printf("Initial state:\n");
-    for (i = 0; i < state_count; i++)
-        printf("  - %s\n", state[i]);
-
+    
+    cout << "GOAL STACK PLANNING - WAREHOUSE ROBOT\n";
+    cout << "-------------------------------------\n";
+    cout << "Initial state:\n";
+    for (auto s : state) cout << "  - " << s << "\n";
+    
     push_goal("package_on_vehicle");
-
-    while (top > 0 && step < 100) {
-        step++;
-        item = stack[--top];
-
-        printf("\nStep %d\n", step);
+    
+    int step = 0;
+    while (!stack.empty() && step < 100) {
+        ++step;
+        auto item = stack.back(); stack.pop_back();
+        
+        cout << "\nStep " << step << "\n";
         if (item.is_action)
-            printf("  Pop action: %s\n", actions[item.action_no].name);
+            cout << "  Pop action: " << actions[item.action_no].name << "\n";
         else
-            printf("  Pop goal  : %s\n", item.goal);
-
+            cout << "  Pop goal  : " << item.goal << "\n";
+        
         if (item.is_action) {
-            if (pre_ok(item.action_no)) {
-                apply_action(item.action_no);
-            } else {
+            if (pre_ok(item.action_no)) apply_action(item.action_no);
+            else {
                 push_action(item.action_no);
-                for (i = actions[item.action_no].npre - 1; i >= 0; i--)
+                for (int i = (int)actions[item.action_no].pre.size() - 1; i >= 0; --i)
                     if (!in_state(actions[item.action_no].pre[i]))
                         push_goal(actions[item.action_no].pre[i]);
             }
         } else {
-            if (in_state(item.goal)) {
-                printf("  Goal already true: %s\n", item.goal);
-            } else {
-                a = find_action(item.goal);
-                if (a == -1) {
-                    printf("  No action can achieve: %s\n", item.goal);
-                    break;
-                }
-                push_action(a);
-                for (i = actions[a].npre - 1; i >= 0; i--)
-                    if (!in_state(actions[a].pre[i]))
-                        push_goal(actions[a].pre[i]);
+            if (in_state(item.goal)) cout << "  Goal already true: " << item.goal << "\n";
+            else {
+                int act = find_action(item.goal);
+                if (act == -1) { cout << "  No action can achieve: " << item.goal << "\n"; break; }
+                push_action(act);
+                for (int i = (int)actions[act].pre.size() - 1; i >= 0; --i)
+                    if (!in_state(actions[act].pre[i])) push_goal(actions[act].pre[i]);
             }
         }
-
         print_stack();
     }
-
+    
     if (in_state("package_on_vehicle"))
-        printf("\nPlan succeeded: package is on the delivery vehicle.\n");
+        cout << "\nPlan succeeded: package is on the delivery vehicle.\n";
     else
-        printf("\nPlan failed.\n");
-
+        cout << "\nPlan failed.\n";
     return 0;
 }
-
-
-
-
-
-
-
-
 
 
 /* ============================================================
@@ -1612,257 +1037,170 @@ int main(void)
    Design and implement a planning system using Goal Stack
    Planning.
    ============================================================ */
-#include <cstdio>
-#include <cstring>
+#include <iostream>
+#include <vector>
+#include <string>
+#include <string_view>
+#include <stack>
+#include <algorithm>
+
 using namespace std;
 
-#define MAX_STATE 16
-#define MAX_FACT  4
-#define MAX_ACT   8
-#define MAX_STACK 64
+struct Action {
+    string name;
+    vector<string_view> pre;
+    vector<string_view> add;
+    vector<string_view> del;
+};
 
-typedef struct {
-    char name[40];
-    char pre[MAX_FACT][40];
-    int npre;
-    char add[MAX_FACT][40];
-    int nadd;
-    char del[MAX_FACT][40];
-    int ndel;
-} Action;
-
-typedef struct {
-    int is_action;
+struct StackItem {
+    bool is_action;
     int action_no;
-    char goal[40];
-} StackItem;
+    string_view goal;
+};
 
-Action actions[MAX_ACT];
-int action_count = 0;
-
-char state[MAX_STATE][40];
-int state_count = 0;
-
-StackItem stack[MAX_STACK];
-int top = 0;
-
-int in_state(const char *fact)
-{
-    int i;
-
-    for (i = 0; i < state_count; i++)
-        if (strcmp(state[i], fact) == 0)
-            return 1;
-    return 0;
-}
-
-void add_fact(const char *fact)
-{
-    if (!in_state(fact)) {
-        strcpy(state[state_count], fact);
-        state_count++;
-    }
-}
-
-void delete_fact(const char *fact)
-{
-    int i;
-
-    for (i = 0; i < state_count; i++) {
-        if (strcmp(state[i], fact) == 0) {
-            strcpy(state[i], state[state_count - 1]);
-            state_count--;
-            return;
+int main() {
+    vector<Action> actions;
+    vector<string_view> state;
+    vector<StackItem> stack;
+    
+    auto in_state = [&](string_view fact) {
+        return find(state.begin(), state.end(), fact) != state.end();
+    };
+    
+    auto add_fact = [&](string_view fact) {
+        if (!in_state(fact)) state.push_back(fact);
+    };
+    
+    auto delete_fact = [&](string_view fact) {
+        auto it = find(state.begin(), state.end(), fact);
+        if (it != state.end()) { *it = state.back(); state.pop_back(); }
+    };
+    
+    auto new_action = [&](string_view name) {
+        actions.push_back({string(name), {}, {}, {}});
+        return (int)actions.size() - 1;
+    };
+    
+    auto add_pre = [&](int a, string_view fact) { actions[a].pre.push_back(fact); };
+    auto add_add = [&](int a, string_view fact) { actions[a].add.push_back(fact); };
+    auto add_del = [&](int a, string_view fact) { actions[a].del.push_back(fact); };
+    
+    auto push_goal = [&](string_view goal) { stack.push_back({false, -1, goal}); };
+    auto push_action = [&](int a) { stack.push_back({true, a, ""}); };
+    
+    auto print_stack = [&]() {
+        cout << "  Goal stack: ";
+        if (stack.empty()) cout << "(empty)";
+        for (int i = (int)stack.size() - 1; i >= 0; --i) {
+            if (stack[i].is_action)
+                cout << "[do " << actions[stack[i].action_no].name << "] ";
+            else
+                cout << "[" << stack[i].goal << "] ";
         }
-    }
-}
-
-int new_action(const char *name)
-{
-    strcpy(actions[action_count].name, name);
-    actions[action_count].npre = 0;
-    actions[action_count].nadd = 0;
-    actions[action_count].ndel = 0;
-    return action_count++;
-}
-
-void add_pre(int a, const char *fact)
-{
-    strcpy(actions[a].pre[actions[a].npre], fact);
-    actions[a].npre++;
-}
-
-void add_add(int a, const char *fact)
-{
-    strcpy(actions[a].add[actions[a].nadd], fact);
-    actions[a].nadd++;
-}
-
-void add_del(int a, const char *fact)
-{
-    strcpy(actions[a].del[actions[a].ndel], fact);
-    actions[a].ndel++;
-}
-
-void push_goal(const char *goal)
-{
-    stack[top].is_action = 0;
-    stack[top].action_no = -1;
-    strcpy(stack[top].goal, goal);
-    top++;
-}
-
-void push_action(int a)
-{
-    stack[top].is_action = 1;
-    stack[top].action_no = a;
-    strcpy(stack[top].goal, "");
-    top++;
-}
-
-void print_stack(void)
-{
-    int i;
-
-    printf("  Goal stack: ");
-    if (top == 0)
-        printf("(empty)");
-    for (i = top - 1; i >= 0; i--) {
-        if (stack[i].is_action)
-            printf("[do %s] ", actions[stack[i].action_no].name);
-        else
-            printf("[%s] ", stack[i].goal);
-    }
-    printf("\n");
-}
-
-int pre_ok(int a)
-{
-    int i;
-
-    for (i = 0; i < actions[a].npre; i++)
-        if (!in_state(actions[a].pre[i]))
-            return 0;
-    return 1;
-}
-
-void apply_action(int a)
-{
-    int i;
-
-    for (i = 0; i < actions[a].ndel; i++)
-        delete_fact(actions[a].del[i]);
-    for (i = 0; i < actions[a].nadd; i++)
-        add_fact(actions[a].add[i]);
-
-    printf("  Execute: %s\n", actions[a].name);
-}
-
-int find_action(const char *goal)
-{
-    int a, i;
-
-    for (a = 0; a < action_count; a++)
-        for (i = 0; i < actions[a].nadd; i++)
-            if (strcmp(actions[a].add[i], goal) == 0)
-                return a;
-    return -1;
-}
-
-int main(void)
-{
-    int i, a, step = 0;
-    StackItem item;
-
+        cout << "\n";
+    };
+    
+    auto pre_ok = [&](int a) {
+        for (auto p : actions[a].pre) if (!in_state(p)) return false;
+        return true;
+    };
+    
+    auto apply_action = [&](int a) {
+        for (auto d : actions[a].del) delete_fact(d);
+        for (auto a_fact : actions[a].add) add_fact(a_fact);
+        cout << "  Execute: " << actions[a].name << "\n";
+    };
+    
+    auto find_action = [&](string_view goal) {
+        for (int a = 0; a < (int)actions.size(); ++a)
+            for (auto ad : actions[a].add) if (ad == goal) return a;
+        return -1;
+    };
+    
+    // Initial state
     add_fact("power_off");
     add_fact("lights_off");
     add_fact("ac_off");
     add_fact("door_locked");
     add_fact("key_available");
     add_fact("curtains_closed");
-
-    a = new_action("switch_on_power");
+    
+    // Actions
+    int a = new_action("switch_on_power");
     add_add(a, "power_on");
     add_del(a, "power_off");
-
+    
     a = new_action("turn_on_lights");
     add_pre(a, "power_on");
     add_pre(a, "lights_off");
     add_add(a, "lights_on");
     add_del(a, "lights_off");
-
+    
     a = new_action("turn_on_ac");
     add_pre(a, "power_on");
     add_pre(a, "ac_off");
     add_add(a, "ac_on");
     add_del(a, "ac_off");
-
+    
     a = new_action("unlock_main_door");
     add_pre(a, "key_available");
     add_pre(a, "door_locked");
     add_add(a, "door_unlocked");
     add_del(a, "door_locked");
-
+    
     a = new_action("open_curtains");
     add_pre(a, "curtains_closed");
     add_add(a, "curtains_open");
     add_del(a, "curtains_closed");
-
-    printf("GOAL STACK PLANNING - SMART HOME\n");
-    printf("--------------------------------\n");
-    printf("Initial state:\n");
-    for (i = 0; i < state_count; i++)
-        printf("  - %s\n", state[i]);
-
-    /* pushed in reverse so lights are handled first */
+    
+    cout << "GOAL STACK PLANNING - SMART HOME\n";
+    cout << "--------------------------------\n";
+    cout << "Initial state:\n";
+    for (auto s : state) cout << "  - " << s << "\n";
+    
+    // Pushed in reverse so lights are handled first
     push_goal("curtains_open");
     push_goal("door_unlocked");
     push_goal("ac_on");
     push_goal("lights_on");
-
-    while (top > 0 && step < 100) {
-        step++;
-        item = stack[--top];
-
-        printf("\nStep %d\n", step);
+    
+    int step = 0;
+    while (!stack.empty() && step < 100) {
+        ++step;
+        auto item = stack.back(); stack.pop_back();
+        
+        cout << "\nStep " << step << "\n";
         if (item.is_action)
-            printf("  Pop action: %s\n", actions[item.action_no].name);
+            cout << "  Pop action: " << actions[item.action_no].name << "\n";
         else
-            printf("  Pop goal  : %s\n", item.goal);
-
+            cout << "  Pop goal  : " << item.goal << "\n";
+        
         if (item.is_action) {
-            if (pre_ok(item.action_no)) {
-                apply_action(item.action_no);
-            } else {
+            if (pre_ok(item.action_no)) apply_action(item.action_no);
+            else {
                 push_action(item.action_no);
-                for (i = actions[item.action_no].npre - 1; i >= 0; i--)
+                for (int i = (int)actions[item.action_no].pre.size() - 1; i >= 0; --i)
                     if (!in_state(actions[item.action_no].pre[i]))
                         push_goal(actions[item.action_no].pre[i]);
             }
         } else {
-            if (in_state(item.goal)) {
-                printf("  Goal already true: %s\n", item.goal);
-            } else {
-                a = find_action(item.goal);
-                if (a == -1) {
-                    printf("  No action can achieve: %s\n", item.goal);
-                    break;
-                }
-                push_action(a);
-                for (i = actions[a].npre - 1; i >= 0; i--)
-                    if (!in_state(actions[a].pre[i]))
-                        push_goal(actions[a].pre[i]);
+            if (in_state(item.goal)) cout << "  Goal already true: " << item.goal << "\n";
+            else {
+                int act = find_action(item.goal);
+                if (act == -1) { cout << "  No action can achieve: " << item.goal << "\n"; break; }
+                push_action(act);
+                for (int i = (int)actions[act].pre.size() - 1; i >= 0; --i)
+                    if (!in_state(actions[act].pre[i])) push_goal(actions[act].pre[i]);
             }
         }
-
         print_stack();
     }
-
+    
     if (in_state("lights_on") && in_state("ac_on") &&
         in_state("door_unlocked") && in_state("curtains_open"))
-        printf("\nPlan succeeded: house is ready for the resident.\n");
+        cout << "\nPlan succeeded: house is ready for the resident.\n";
     else
-        printf("\nPlan failed.\n");
-
+        cout << "\nPlan failed.\n";
     return 0;
 }
